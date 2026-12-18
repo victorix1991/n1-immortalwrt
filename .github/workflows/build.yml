@@ -24,7 +24,7 @@ jobs:
       - name: Install build deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y zstd unzip curl ca-certificates
+          sudo apt-get install -y zstd unzip curl ca-certificates qemu-utils
 
       - name: Download ImmortalWrt ImageBuilder
         env:

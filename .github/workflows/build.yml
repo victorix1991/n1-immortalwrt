@@ -1,0 +1,98 @@
+name: Build N1 ImmortalWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "ImmortalWrt stable version"
+        required: true
+        default: "24.10.6"
+      kernel:
+        description: "ophub kernel series"
+        required: true
+        default: "6.12.y"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd unzip curl ca-certificates
+
+      - name: Download ImmortalWrt ImageBuilder
+        env:
+          VER: ${{ inputs.version }}
+        run: |
+          curl -fsSL -o ib.tar.zst "https://downloads.immortalwrt.org/releases/${VER}/targets/armsr/armv8/immortalwrt-imagebuilder-${VER}-armsr-armv8.Linux-x86_64.tar.zst"
+          mkdir imagebuilder
+          tar -I zstd -xf ib.tar.zst -C imagebuilder --strip-components=1
+          ls imagebuilder
+
+      - name: Download EasyTier ipk packages
+        run: |
+          curl -fsSL -o easytier.zip "https://github.com/EasyTier/luci-app-easytier/releases/download/v2.6.4/EasyTier-v2.6.4-aarch64_cortex-a53-22.03.7.zip"
+          unzip -o easytier.zip -d easytier-ipk
+          find easytier-ipk -name '*.ipk' -exec cp -v {} imagebuilder/packages/ \;
+          ls -lh imagebuilder/packages/
+
+      - name: Build rootfs with ImageBuilder
+        working-directory: imagebuilder
+        run: |
+          make image PROFILE=generic \
+            PACKAGES="luci luci-i18n-base-zh-cn \
+              luci-app-homeproxy sing-box \
+              msd_lite luci-app-msd_lite luci-i18n-msd_lite-zh-cn \
+              easytier luci-app-easytier luci-i18n-easytier-zh-cn \
+              kmod-tun kmod-nft-tproxy kmod-tcp-bbr \
+              curl ca-bundle" \
+            FILES="${GITHUB_WORKSPACE}/files"
+          ls -lh bin/targets/armsr/armv8/
+
+      - name: Verify rootfs contents
+        run: |
+          ROOTFS=$(ls imagebuilder/bin/targets/armsr/armv8/*rootfs.tar.gz)
+          echo "rootfs: $ROOTFS"
+          tar -tzf "$ROOTFS" > /tmp/rootfs.list
+          for p in homeproxy sing-box msd_lite easytier 99-n1-bypass 99-bbr.conf; do
+            grep -m1 "$p" /tmp/rootfs.list || { echo "MISSING: $p"; exit 1; }
+          done
+          mkdir -p openwrt/bin/targets/armsr/armv8
+          cp -v "$ROOTFS" openwrt/bin/targets/armsr/armv8/
+
+      - name: Package for Phicomm N1 (s905d)
+        uses: ophub/amlogic-s9xxx-openwrt@main
+        with:
+          openwrt_path: openwrt/bin/targets/*/*/*rootfs.tar.gz
+          openwrt_board: s905d
+          openwrt_kernel: ${{ inputs.kernel }}
+          auto_kernel: true
+          openwrt_ip: 10.0.0.253
+          builder_name: victorix1991
+
+      - name: Collect artifacts and checksum
+        run: |
+          ls -lh "${PACKAGED_OUTPUTPATH}"
+          mkdir -p release
+          cp -v "${PACKAGED_OUTPUTPATH}"/*.img.gz release/
+          cd release && sha256sum *.img.gz > sha256sums.txt && cat sha256sums.txt
+
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ inputs.version }}
+        run: |
+          TAG="n1-immortalwrt-${VER}-$(date +%Y%m%d%H%M)"
+          gh release create "$TAG" release/* \
+            --title "N1 ImmortalWrt ${VER} bypass router" \
+            --notes "Phicomm N1 (s905d) ImmortalWrt ${VER} bypass-router firmware.
+          LAN: 10.0.0.253/24, gateway/DNS 10.0.0.1, DHCP server off.
+          Login: root / password.
+          Packages: luci-app-homeproxy + sing-box, EasyTier, msd_lite, BBR (fq+bbr) on by default.
+          Write the .img.gz to USB with balenaEtcher/Rufus, boot from USB first, verify, then install to eMMC from LuCI (Amlogic box app)."

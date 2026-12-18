@@ -37,7 +37,7 @@ jobs:
 
       - name: Download EasyTier ipk packages
         run: |
-          curl -fsSL -o easytier.zip "https://github.com/EasyTier/luci-app-easytier/releases/download/v2.6.4/EasyTier-v2.6.4-aarch64_cortex-a53-22.03.7.zip"
+          curl -fsSL -o easytier.zip "https://github.com/EasyTier/luci-app-easytier/releases/download/v2.6.4/EasyTier-v2.6.4-aarch64_generic-22.03.7.zip"
           unzip -o easytier.zip -d easytier-ipk
           find easytier-ipk -name '*.ipk' -exec cp -v {} imagebuilder/packages/ \;
           ls -lh imagebuilder/packages/

@@ -49,7 +49,7 @@ jobs:
             PACKAGES="luci luci-i18n-base-zh-cn \
               luci-app-homeproxy sing-box \
               msd_lite luci-app-msd_lite luci-i18n-msd_lite-zh-cn \
-              easytier luci-app-easytier luci-i18n-easytier-zh-cn \
+              easytier luci-app-easytier \
               kmod-tun kmod-nft-tproxy kmod-tcp-bbr \
               curl ca-bundle" \
             FILES="${GITHUB_WORKSPACE}/files"
